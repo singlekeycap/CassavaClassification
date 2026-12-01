@@ -107,26 +107,8 @@ y_pred_balanced = rf_balanced.predict(X_val)
 accuracy_balanced = sklearn.metrics.accuracy_score(y_val, y_pred_balanced)
 print(f"Validation Accuracy (Balanced): {accuracy_balanced}")
 print(f"Classification Report (Balanced):\n{sklearn.metrics.classification_report(y_val, y_pred_balanced)}")
-'''
-hgb = sklearn.ensemble.HistGradientBoostingClassifier(  max_iter=200,             
-                                                        learning_rate=0.05,
-                                                        max_leaf_nodes=31,
-                                                        min_samples_leaf=20,
-                                                        max_features=0.05, 
-                                                        class_weight="balanced",
-                                                        early_stopping=True,
-                                                        random_state=19,
-                                                    )
 
-hgb.fit(X_train_balanced, y_train_balanced)
-
-y_pred_hgb = hgb.predict(X_val)
-accuracy_hgb = sklearn.metrics.accuracy_score(y_val, y_pred_hgb)
-print(f"Validation Accuracy (HGB): {accuracy_hgb}")
-print(f"Classification Report (HGB):\n{sklearn.metrics.classification_report(y_val, y_pred_hgb)}")
-'''
-
-# Try again with extracted features
+# Try again with extracted features (BEST MODEL)
 X = np.empty((len(df), 962), dtype=np.float32)
 y = np.empty(len(df), dtype=np.uint8)
 count = 0
@@ -161,27 +143,13 @@ rf.fit(X_train, y_train)
 
 y_pred = rf.predict(X_val)
 accuracy = sklearn.metrics.accuracy_score(y_val, y_pred)
-print(f"Validation Accuracy: {accuracy}")
-print(f"Classification Report:\n{sklearn.metrics.classification_report(y_val, y_pred)}")
+print(f"Validation Accuracy (Extracted Features): {accuracy}")
+print(f"Classification Report (Extracted Features):\n{sklearn.metrics.classification_report(y_val, y_pred)}")
 
-hgb_full = sklearn.ensemble.HistGradientBoostingClassifier(max_iter=200,
-                                                            learning_rate=0.05,
-                                                            max_leaf_nodes=31,
-                                                            min_samples_leaf=20,
-                                                            max_features=0.5,
-                                                            class_weight="balanced",
-                                                            early_stopping=True,
-                                                            random_state=19)
-
-hgb_full.fit(X_train, y_train)
-
-y_pred_hgb_full = hgb_full.predict(X_val)
-accuracy_hgb_full = sklearn.metrics.accuracy_score(y_val, y_pred_hgb_full)
-print(f"Validation Accuracy (HGB Full): {accuracy_hgb_full}")
-print(f"Classification Report (HGB Full):\n{sklearn.metrics.classification_report(y_val, y_pred_hgb_full)}")
-
+# Train a Random Forest on extracted features with downsampled training examples
 rng = np.random.default_rng(19)
 keep_indices = []
+
 for label in np.unique(y_train):
     label_indices = np.where(y_train == label)[0]
     if len(label_indices) > 1500:
@@ -191,21 +159,23 @@ for label in np.unique(y_train):
     keep_indices.append(selected_indices)
 
 keep_indices = np.concatenate(keep_indices)
-X_train = X_train[keep_indices]
-y_train = y_train[keep_indices]
+X_train_downsampled = X_train[keep_indices]
+y_train_downsampled = y_train[keep_indices]
 
-hgb_balanced = sklearn.ensemble.HistGradientBoostingClassifier(max_iter=200,
-                                                                learning_rate=0.05,
-                                                                max_leaf_nodes=31,
-                                                                min_samples_leaf=20,
-                                                                max_features=0.5,
-                                                                class_weight="balanced",
-                                                                early_stopping=True,
-                                                                random_state=19)
+rf_downsampled = sklearn.ensemble.RandomForestClassifier(
+    n_estimators=100,
+    max_depth=20,
+    min_samples_leaf=5,
+    max_features='sqrt',
+    class_weight='balanced_subsample',
+    n_jobs=-1,
+    random_state=19
+)
 
-hgb_balanced.fit(X_train, y_train)
+rf_downsampled.fit(X_train_downsampled, y_train_downsampled)
 
-y_pred_hgb_balanced = hgb_balanced.predict(X_val)
-accuracy_hgb_balanced = sklearn.metrics.accuracy_score(y_val, y_pred_hgb_balanced)
-print(f"Validation Accuracy (HGB Balanced): {accuracy_hgb_balanced}")
-print(f"Classification Report (HGB Balanced):\n{sklearn.metrics.classification_report(y_val, y_pred_hgb_balanced)}")
+y_pred_downsampled = rf_downsampled.predict(X_val)
+accuracy_downsampled = sklearn.metrics.accuracy_score(y_val, y_pred_downsampled)
+print(f"Validation Accuracy (Extracted Features + Downsampled): {accuracy_downsampled}")
+print(f"Classification Report (Extracted Features + Downsampled):\n"
+      f"{sklearn.metrics.classification_report(y_val, y_pred_downsampled)}")
