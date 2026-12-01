@@ -70,23 +70,29 @@ def subsample_train(train: pd.DataFrame, frac: float, seed: int = 0) -> pd.DataF
     return train.iloc[sorted(keep)].reset_index(drop=True)
 
 
-def get_splits(val_fold=0, seed=42, split="grouped", split_seed=0):
+def get_splits(val_fold=0, seed=42, split="grouped", split_seed=0,
+               splits_csv: Path = SPLITS_CSV, train_csv: Path = TRAIN_CSV):
     """split="grouped" (default, near-duplicates never cross splits) or "random" (naive)."""
     if split == "random":
-        return make_random_split(split_seed, val_fold)
+        if not splits_csv.exists():
+            raise FileNotFoundError(f"random split requires grouped split file: {splits_csv}")
+        return make_random_split(split_seed, val_fold, splits_csv)
+    if split == "stratified":
+        return make_stratified_split(seed=seed, csv=train_csv)
     if split != "grouped":
         raise ValueError(f"unknown split: {split}")
-    if SPLITS_CSV.exists():
-        return load_grouped_split(val_fold)
-    print(f"[data] {SPLITS_CSV} not found -> using plain stratified split")
-    return make_stratified_split(seed=seed)
+    if splits_csv.exists():
+        return load_grouped_split(val_fold, splits_csv)
+    print(f"[data] {splits_csv} not found -> using plain stratified split")
+    return make_stratified_split(seed=seed, csv=train_csv)
 
 
-def describe(train, val, test) -> pd.DataFrame:
+def describe(train, val, test, class_names: list[str] | None = None) -> pd.DataFrame:
     """Class counts per split (rows)."""
+    names = class_names or short_class_names()
     out = pd.DataFrame({
         name: d.label.value_counts().reindex(range(NUM_CLASSES), fill_value=0).values
         for name, d in (("train", train), ("val", val), ("test", test))
-    }, index=short_class_names()).T
+    }, index=names).T
     out["total"] = out.sum(1)
     return out

@@ -45,6 +45,17 @@ python -m Deep_Learning.train --help   # `python Deep_Learning/train.py` also wo
 # To choose one yourself:  CUDA_VISIBLE_DEVICES=1 python -m Deep_Learning.train ...
 # For any other script:    python gpu_run.py [--min-free-gb 12] [--wait] -- python -m <module> ...
 ```
+
+### AMD GPUs
+
+The training scripts also use AMD GPUs through PyTorch ROCm. Install the project's
+requirements first, then replace `torch` and `torchvision` with the ROCm builds
+matching your Linux system, ROCm version, and Python version. Use the install
+command from the [official PyTorch selector](https://pytorch.org/get-started/locally/)
+(Linux, Pip, ROCm); the pinned default versions in `requirements.txt` are not a
+ROCm installation. Confirm `torch.cuda.is_available()` is true before training.
+The NVIDIA-only `gpu_run.py` selector will skip selection when `nvidia-smi` is
+unavailable, and the training script will then use the visible ROCm device.
 Outputs: `Deep_Learning/runs/<run>/` → `best.pt`, `history.csv`, `config.json`, `test_report.txt`,
 `test_metrics.json`, `test_probs.npy`, `history.png`, `confusion_matrix.png`.
 

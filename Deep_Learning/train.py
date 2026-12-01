@@ -7,7 +7,8 @@ Examples (run from the project root with venv/bin/python):
 (``python Deep_Learning/train.py ...`` works too.)
 
 The best free GPU is picked automatically (gpu_run.py); waits if none has 12 GB free.
-Override with ``CUDA_VISIBLE_DEVICES=N python -m Deep_Learning.train ...``.
+Override GPU visibility with ``CUDA_VISIBLE_DEVICES=N python -m Deep_Learning.train ...``.
+AMD GPUs use PyTorch's ROCm build and are exposed through its ``cuda`` device API.
 
 Model selection uses validation **macro-F1** (accuracy is misleading at 61% CMD).
 Outputs go to Deep_Learning/runs/<run-name>/:
@@ -24,8 +25,9 @@ if __package__ in (None, ""):  # allow `python Deep_Learning/train.py`
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     __package__ = "Deep_Learning"
 
-# Pick the best free GPU automatically. Must run before `import torch`.
-# Skipped if you set CUDA_VISIBLE_DEVICES yourself, e.g. CUDA_VISIBLE_DEVICES=1 python -m Deep_Learning.train
+# Pick the best free NVIDIA GPU automatically when nvidia-smi is available.
+# Must run before `import torch`; ROCm devices are selected by PyTorch when this
+# NVIDIA-only helper is unavailable. Set CUDA_VISIBLE_DEVICES to select manually.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # project root, where gpu_run.py lives
 from gpu_run import auto_select_gpu
 auto_select_gpu(min_free_gb=12, wait=True)
@@ -82,15 +84,20 @@ def parse_args(argv=None):
 def main(argv=None):
     args = parse_args(argv)
     seed_everything(args.seed)
+    # PyTorch's ROCm backend intentionally uses the same `cuda` device API as
+    # NVIDIA. `torch.cuda.is_available()` therefore detects either backend.
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     use_amp = device.type == "cuda" and not args.no_amp
-    torch.backends.cudnn.benchmark = True
+    gpu_backend = "ROCm" if getattr(torch.version, "hip", None) else "CUDA"
+    if device.type == "cuda" and hasattr(torch.backends, "cudnn"):
+        torch.backends.cudnn.benchmark = True
 
     run_name = args.run_name or f"{args.model}_{args.imbalance}_{args.loss}_f{args.val_fold}_{time.strftime('%m%d-%H%M')}"
     out = RUNS_DIR / run_name
     out.mkdir(parents=True, exist_ok=True)
     (out / "config.json").write_text(json.dumps(vars(args), indent=2))
-    print(f"[run] {out}  device={device}  amp={use_amp}")
+    backend = gpu_backend if device.type == "cuda" else "CPU"
+    print(f"[run] {out}  device={device} ({backend})  amp={use_amp}")
 
     # ---- data
     data = build_dataloaders(args.img_size, args.batch_size, args.num_workers, args.val_fold,
